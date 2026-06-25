@@ -43,6 +43,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.prefs.Preferences;
 
 public class HelloApplication extends Application {
 
@@ -54,6 +55,9 @@ public class HelloApplication extends Application {
     private static final double DIFFICULTY_CARD_HEIGHT = 240;
     private static final String MAIN_MENU_BACKGROUND = "/com/example/jogo/assets/menu-main-reference.png";
     private static final String SECONDARY_BACKGROUND = "/com/example/jogo/assets/background_ring.png";
+    private static final String MENU_MUSIC_KEY = "menu";
+    private static final String MENU_MUSIC_RESOURCE = "/com/example/jogo/assets/audio/menu-theme.mp3";
+    private static final String PREF_MUSIC_VOLUME = "musicVolume";
     private static final double MAIN_MENU_FONT_SIZE = 32;
     private static final double MAIN_MENU_SPACING = 14;
     private static final double MENU_TEXT_PADDING_X = 30;
@@ -200,6 +204,8 @@ public class HelloApplication extends Application {
     private final List<Text> languageChoiceTexts = new ArrayList<>();
     private final List<Rectangle> musicVolumeBars = new ArrayList<>();
     private final List<Rectangle> sfxVolumeBars = new ArrayList<>();
+    private final AudioManager audioManager = new AudioManager();
+    private final Preferences preferences = Preferences.userNodeForPackage(HelloApplication.class);
     private StepButton musicDecreaseButton;
     private StepButton musicIncreaseButton;
     private StepButton sfxDecreaseButton;
@@ -268,6 +274,8 @@ public class HelloApplication extends Application {
         carregarFonte();
         aplicarEstiloBase();
         carregarLuvaMenu();
+        carregarConfiguracoesSalvas();
+        inicializarAudio();
         carregarImagemFundo(MAIN_MENU_BACKGROUND);
         criarMenuPrincipal();
         criarTelaDificuldade();
@@ -294,6 +302,7 @@ public class HelloApplication extends Application {
         primaryStage.setTitle("Box Digitor");
         primaryStage.setScene(scene);
         primaryStage.setResizable(false);
+        primaryStage.setOnCloseRequest(event -> audioManager.dispose());
         primaryStage.show();
 
         Platform.runLater(() -> {
@@ -317,6 +326,29 @@ public class HelloApplication extends Application {
         } else {
             System.out.println("Nao foi possivel carregar a fonte: " + FONT_RESOURCE_PATH);
         }
+    }
+
+    private void carregarConfiguracoesSalvas() {
+        musicVolume = limitarVolume(preferences.getInt(PREF_MUSIC_VOLUME, musicVolume));
+    }
+
+    private void inicializarAudio() {
+        audioManager.setMusicVolume(volumeNormalizado(musicVolume));
+        audioManager.loadMusic(MENU_MUSIC_KEY, MENU_MUSIC_RESOURCE);
+    }
+
+    private void tocarMusicaMenu() {
+        audioManager.playMusic(MENU_MUSIC_KEY);
+    }
+
+    private void aplicarVolumeMusica() {
+        musicVolume = limitarVolume(musicVolume);
+        preferences.putInt(PREF_MUSIC_VOLUME, musicVolume);
+        audioManager.setMusicVolume(volumeNormalizado(musicVolume));
+    }
+
+    private double volumeNormalizado(int volume) {
+        return limitarVolume(volume) / (double) MAX_VOLUME;
     }
 
     private void aplicarEstiloBase() {
@@ -1284,11 +1316,13 @@ public class HelloApplication extends Application {
 
     private void increaseMusicVolume() {
         musicVolume = limitarVolume(musicVolume + 1);
+        aplicarVolumeMusica();
         atualizarTelaOpcoes();
     }
 
     private void decreaseMusicVolume() {
         musicVolume = limitarVolume(musicVolume - 1);
+        aplicarVolumeMusica();
         atualizarTelaOpcoes();
     }
 
@@ -1312,6 +1346,7 @@ public class HelloApplication extends Application {
         musicVolume = 8;
         sfxVolume = 8;
         tutorialEnabled = true;
+        aplicarVolumeMusica();
         atualizarTextosLocalizados();
         root.requestFocus();
     }
@@ -1587,6 +1622,7 @@ public class HelloApplication extends Application {
     private void mostrarMenuPrincipal() {
         pararJogo();
         currentScreen = Screen.MAIN_MENU;
+        tocarMusicaMenu();
         carregarImagemFundo(MAIN_MENU_BACKGROUND);
         mainMenuLayer.setVisible(true);
         mainMenuLayer.setManaged(true);
@@ -1603,6 +1639,7 @@ public class HelloApplication extends Application {
     private void mostrarTelaDificuldade() {
         pararJogo();
         currentScreen = Screen.DIFFICULTY;
+        tocarMusicaMenu();
         carregarImagemFundo(SECONDARY_BACKGROUND);
         mainMenuLayer.setVisible(false);
         mainMenuLayer.setManaged(false);
@@ -1620,6 +1657,7 @@ public class HelloApplication extends Application {
     private void mostrarTelaOpcoes() {
         pararJogo();
         currentScreen = Screen.OPTIONS;
+        tocarMusicaMenu();
         carregarImagemFundo(SECONDARY_BACKGROUND);
         mainMenuLayer.setVisible(false);
         mainMenuLayer.setManaged(false);
@@ -1636,6 +1674,7 @@ public class HelloApplication extends Application {
 
     private void mostrarTelaJogoPlaceholder(int difficultyIndex) {
         currentScreen = Screen.GAME_PLACEHOLDER;
+        audioManager.stopMusic();
         carregarImagemFundo(SECONDARY_BACKGROUND);
         mainMenuLayer.setVisible(false);
         mainMenuLayer.setManaged(false);
@@ -1676,9 +1715,9 @@ public class HelloApplication extends Application {
         private static final double RIVAL_ATTACK_SPEED_EASY = 0.44;
         private static final double RIVAL_ATTACK_SPEED_MEDIUM = 0.68;
         private static final double RIVAL_ATTACK_SPEED_HARD = 0.98;
-        private static final double RIVAL_ATTACK_COOLDOWN_EASY = 1.65;
-        private static final double RIVAL_ATTACK_COOLDOWN_MEDIUM = 1.10;
-        private static final double RIVAL_ATTACK_COOLDOWN_HARD = 0.58;
+        private static final double RIVAL_ATTACK_COOLDOWN_EASY = 10.0;
+        private static final double RIVAL_ATTACK_COOLDOWN_MEDIUM = 5.0;
+        private static final double RIVAL_ATTACK_COOLDOWN_HARD = 3.0;
         private static final double END_MENU_BUTTON_WIDTH = 430;
         private static final double END_MENU_BUTTON_HEIGHT = 58;
         private static final double END_MENU_BUTTON_GAP = 18;
@@ -1992,6 +2031,7 @@ public class HelloApplication extends Application {
         private void resetFight() {
             player = new Fighter(PLAYER_START_X, true, PLAYER_ATTACK_SPEED);
             rival = new Fighter(RIVAL_START_X, false, rivalAttackSpeed());
+            rival.aiCooldown = rivalAttackCooldownBase();
             roundTime = 99;
             fightOver = false;
             fightStarted = false;
@@ -2218,7 +2258,7 @@ public class HelloApplication extends Application {
         }
 
         private void updateRival(double delta) {
-            rival.aiCooldown -= delta;
+            rival.aiCooldown = Math.max(0, rival.aiCooldown - delta);
             if (rival.isLocked()) {
                 return;
             }
@@ -2226,7 +2266,9 @@ public class HelloApplication extends Application {
             double distance = Math.abs(player.x - rival.x);
             if (player.isAttacking() && distance < 210 && random.nextDouble() < 0.08) {
                 rival.start(Action.BLOCK);
-                rival.aiCooldown = 0.35;
+                if (rival.aiCooldown <= 0) {
+                    rival.aiCooldown = rivalAttackCooldownBase();
+                }
                 return;
             }
 
@@ -2239,7 +2281,7 @@ public class HelloApplication extends Application {
 
             if (rival.aiCooldown <= 0) {
                 rival.start(random.nextDouble() < 0.68 ? Action.JAB : Action.CROSS);
-                rival.aiCooldown = rivalAttackCooldownBase() + random.nextDouble() * 0.85;
+                rival.aiCooldown = rivalAttackCooldownBase();
             } else {
                 rival.start(Action.IDLE);
             }
