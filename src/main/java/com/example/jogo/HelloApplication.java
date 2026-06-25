@@ -582,7 +582,7 @@ public class HelloApplication extends Application {
         gamePlaceholderLayer.setVisible(false);
         gamePlaceholderLayer.setManaged(false);
 
-        fightGameView = new FightGameView();
+        fightGameView = new FightGameView(this::mostrarTelaDificuldade, menuGloveImage);
         gamePlaceholderLayer.getChildren().add(fightGameView);
         root.getChildren().add(gamePlaceholderLayer);
     }
@@ -1665,42 +1665,60 @@ public class HelloApplication extends Application {
         private static final double FIGHTER_SCALE = 2.1;
         private static final double RING_LEFT = 120;
         private static final double RING_RIGHT = 840;
-        private static final double RIVAL_SPEED_FACTOR = 0.35;
+        private static final double START_COUNTDOWN_SECONDS = 3.0;
+        private static final double GO_MESSAGE_SECONDS = 0.70;
+        private static final double RIVAL_SPEED_FACTOR_EASY = 0.24;
+        private static final double RIVAL_SPEED_FACTOR_MEDIUM = 0.35;
+        private static final double RIVAL_SPEED_FACTOR_HARD = 0.52;
         private static final double PLAYER_START_X = 390;
         private static final double RIVAL_START_X = 570;
         private static final double PLAYER_ATTACK_SPEED = 1.0;
-        private static final double RIVAL_ATTACK_SPEED_EASY = 0.48;
-        private static final double RIVAL_ATTACK_SPEED_MEDIUM = 0.58;
-        private static final double RIVAL_ATTACK_SPEED_HARD = 0.76;
-        private static final double RIVAL_ATTACK_COOLDOWN_EASY = 1.45;
+        private static final double RIVAL_ATTACK_SPEED_EASY = 0.44;
+        private static final double RIVAL_ATTACK_SPEED_MEDIUM = 0.68;
+        private static final double RIVAL_ATTACK_SPEED_HARD = 0.98;
+        private static final double RIVAL_ATTACK_COOLDOWN_EASY = 1.65;
         private static final double RIVAL_ATTACK_COOLDOWN_MEDIUM = 1.10;
-        private static final double RIVAL_ATTACK_COOLDOWN_HARD = 0.72;
+        private static final double RIVAL_ATTACK_COOLDOWN_HARD = 0.58;
+        private static final double END_MENU_BUTTON_WIDTH = 430;
+        private static final double END_MENU_BUTTON_HEIGHT = 58;
+        private static final double END_MENU_BUTTON_GAP = 18;
+        private static final double END_MENU_START_Y = 300;
         private static final String PLAYER_SPRITE_FILE = "/tmp/ai-chat-attachment-17076902874275412477.png";
         private static final String RIVAL_SPRITE_FILE = "/tmp/ai-chat-attachment-15535878923466953113.png";
-        private static final String ARENA_BACKGROUND_FILE = "/tmp/ai-chat-attachment-13707343661561391734.png";
+        private static final String ARENA_BACKGROUND_FILE = "src/main/resources/com/example/jogo/assets/arena-background.png";
         private static final String PLAYER_SPRITE_RESOURCE = "/com/example/jogo/assets/player-sprites.png";
         private static final String RIVAL_SPRITE_RESOURCE = "/com/example/jogo/assets/rival-sprites.png";
         private static final String ARENA_BACKGROUND_RESOURCE = "/com/example/jogo/assets/arena-background.png";
 
         private final Set<KeyCode> keys = new HashSet<>();
         private final Set<KeyCode> pressed = new HashSet<>();
+        private final List<DamagePopup> damagePopups = new ArrayList<>();
         private final Random random = new Random();
+        private final Runnable returnToDifficulty;
         private final Canvas canvas;
         private final GraphicsContext gc;
         private final TextField commandInput;
         private final Label commandStatus;
+        private final VBox commandPanel;
         private final Image playerSpriteSheet;
         private final Image rivalSpriteSheet;
         private final Image arenaBackground;
+        private final Image endMenuGloveImage;
         private AnimationTimer timer;
         private Fighter player;
         private Fighter rival;
         private double roundTime = 99;
         private boolean fightOver;
+        private boolean fightStarted;
+        private double countdownTimeLeft;
+        private double goMessageTimeLeft;
         private int difficultyIndex = 1;
+        private int selectedEndOption;
         private long lastFrame;
 
-        private FightGameView() {
+        private FightGameView(Runnable returnToDifficulty, Image endMenuGloveImage) {
+            this.returnToDifficulty = returnToDifficulty;
+            this.endMenuGloveImage = endMenuGloveImage;
             setPrefSize(WINDOW_WIDTH, WINDOW_HEIGHT);
             setStyle("-fx-background-color: black;");
             setPickOnBounds(true);
@@ -1711,10 +1729,13 @@ public class HelloApplication extends Application {
 
             canvas = new Canvas(VIEW_WIDTH, VIEW_HEIGHT);
             gc = canvas.getGraphicsContext2D();
+            canvas.setOnMouseMoved(event -> updateEndMenuSelection(event.getX(), event.getY()));
+            canvas.setOnMouseClicked(event -> executeEndMenuOptionAt(event.getX(), event.getY()));
             commandInput = new TextField();
             commandStatus = new Label("Digite o nome do golpe e pressione Enter");
+            commandPanel = createCommandPanel();
 
-            StackPane gameSurface = new StackPane(canvas, createCommandPanel());
+            StackPane gameSurface = new StackPane(canvas, commandPanel);
             gameSurface.setMinSize(VIEW_WIDTH, VIEW_HEIGHT);
             gameSurface.setPrefSize(VIEW_WIDTH, VIEW_HEIGHT);
             gameSurface.setMaxSize(VIEW_WIDTH, VIEW_HEIGHT);
@@ -1726,22 +1747,29 @@ public class HelloApplication extends Application {
 
         private VBox createCommandPanel() {
             commandInput.setPromptText("Digite um golpe: jab, direto, cruzado, gancho, uppercut, defesa");
-            commandInput.setPrefWidth(520);
-            commandInput.setMaxWidth(520);
+            commandInput.setPrefWidth(590);
+            commandInput.setMaxWidth(590);
             commandInput.setStyle("""
-                    -fx-background-color: rgba(10, 12, 16, 0.92);
-                    -fx-border-color: #f2f2f2;
+                    -fx-background-color: rgba(7, 12, 24, 0.82);
+                    -fx-border-color: rgba(90, 180, 255, 0.72);
                     -fx-border-width: 2;
-                    -fx-border-radius: 4;
-                    -fx-background-radius: 4;
+                    -fx-border-radius: 8;
+                    -fx-background-radius: 8;
                     -fx-text-fill: white;
-                    -fx-prompt-text-fill: #aeb6c2;
-                    -fx-font: 17px 'Consolas';
-                    -fx-padding: 9 12 9 12;
+                    -fx-prompt-text-fill: #92b7de;
+                    -fx-highlight-fill: #ffd84a;
+                    -fx-highlight-text-fill: #08163a;
+                    -fx-font: 16px 'Consolas';
+                    -fx-padding: 12 16 12 16;
                     """);
 
-            commandStatus.setTextFill(Color.WHITE);
-            commandStatus.setFont(Font.font("Consolas", FontWeight.BOLD, 15));
+            commandStatus.setTextFill(MENU_SELECTED_YELLOW);
+            commandStatus.setFont(Font.font("Consolas", FontWeight.BOLD, 14));
+            commandStatus.setStyle("""
+                    -fx-background-color: transparent;
+                    -fx-border-width: 0;
+                    -fx-padding: 6 12 6 12;
+                    """);
 
             commandInput.setOnAction(event -> executeTypedCommand());
             commandInput.textProperty().addListener((observable, oldValue, newValue) -> {
@@ -1752,8 +1780,13 @@ public class HelloApplication extends Application {
 
             VBox panel = new VBox(8, commandInput, commandStatus);
             panel.setAlignment(Pos.BOTTOM_CENTER);
-            panel.setPadding(new Insets(0, 0, 18, 0));
+            panel.setPadding(new Insets(14, 22, 16, 22));
             panel.setPickOnBounds(false);
+            panel.setMaxWidth(642);
+            panel.setStyle("""
+                    -fx-background-color: transparent;
+                    -fx-border-width: 0;
+                    """);
             StackPane.setAlignment(panel, Pos.BOTTOM_CENTER);
             return panel;
         }
@@ -1761,11 +1794,11 @@ public class HelloApplication extends Application {
         private void startFight(int difficultyIndex) {
             this.difficultyIndex = Math.max(0, Math.min(2, difficultyIndex));
             resetFight();
+            startCountdown();
             render();
             ensureTimer();
             lastFrame = 0;
             timer.start();
-            Platform.runLater(commandInput::requestFocus);
         }
 
         private void stopFight() {
@@ -1775,6 +1808,13 @@ public class HelloApplication extends Application {
             keys.clear();
             pressed.clear();
             lastFrame = 0;
+            countdownTimeLeft = 0;
+            goMessageTimeLeft = 0;
+            fightStarted = false;
+            selectedEndOption = 0;
+            commandPanel.setVisible(true);
+            commandPanel.setManaged(true);
+            commandInput.setDisable(false);
         }
 
         private void ensureTimer() {
@@ -1800,6 +1840,10 @@ public class HelloApplication extends Application {
         }
 
         private boolean handleKeyPressed(KeyEvent event) {
+            if (fightOver) {
+                return handleEndMenuKey(event);
+            }
+
             if (commandInput.isFocused()) {
                 if (event.getCode() == KeyCode.ESCAPE) {
                     requestFocus();
@@ -1828,8 +1872,15 @@ public class HelloApplication extends Application {
             String typed = commandInput.getText();
             if (isResetCommand(typed)) {
                 resetFight();
+                startCountdown();
                 commandStatus.setText("Luta reiniciada");
                 commandInput.clear();
+                return;
+            }
+
+            if (!fightStarted) {
+                commandStatus.setText("Aguarde o Go para lutar");
+                commandInput.selectAll();
                 return;
             }
 
@@ -1943,7 +1994,22 @@ public class HelloApplication extends Application {
             rival = new Fighter(RIVAL_START_X, false, rivalAttackSpeed());
             roundTime = 99;
             fightOver = false;
+            fightStarted = false;
+            selectedEndOption = 0;
+            damagePopups.clear();
+            commandPanel.setVisible(true);
+            commandPanel.setManaged(true);
+            commandInput.setDisable(false);
             commandStatus.setText("Dificuldade: " + difficultyLabel() + " | Digite jab, direto, gancho, uppercut ou defesa");
+        }
+
+        private void startCountdown() {
+            countdownTimeLeft = START_COUNTDOWN_SECONDS;
+            goMessageTimeLeft = 0;
+            fightStarted = false;
+            commandInput.clear();
+            commandInput.setDisable(true);
+            updateCountdownStatus();
         }
 
         private double rivalAttackSpeed() {
@@ -1962,6 +2028,14 @@ public class HelloApplication extends Application {
             };
         }
 
+        private double rivalMovementFactor() {
+            return switch (difficultyIndex) {
+                case 0 -> RIVAL_SPEED_FACTOR_EASY;
+                case 2 -> RIVAL_SPEED_FACTOR_HARD;
+                default -> RIVAL_SPEED_FACTOR_MEDIUM;
+            };
+        }
+
         private String difficultyLabel() {
             return switch (difficultyIndex) {
                 case 0 -> "Easy";
@@ -1973,6 +2047,14 @@ public class HelloApplication extends Application {
         private void update(double delta) {
             if (pressed.contains(KeyCode.R)) {
                 resetFight();
+                startCountdown();
+                return;
+            }
+
+            if (updateStartCountdown(delta)) {
+                player.update(delta);
+                rival.update(delta);
+                return;
             }
 
             if (!fightOver) {
@@ -1981,14 +2063,133 @@ public class HelloApplication extends Application {
                 updateRival(delta);
                 player.update(delta);
                 rival.update(delta);
+                updateDamagePopups(delta);
                 resolveAttack(player, rival);
                 resolveAttack(rival, player);
                 keepInsideRing();
-                fightOver = player.health <= 0 || rival.health <= 0 || roundTime <= 0;
+                if (player.health <= 0 || rival.health <= 0 || roundTime <= 0) {
+                    finishFight();
+                }
             } else {
                 player.update(delta);
                 rival.update(delta);
+                updateDamagePopups(delta);
             }
+        }
+
+        private void finishFight() {
+            fightOver = true;
+            selectedEndOption = 0;
+            commandInput.clear();
+            commandInput.setDisable(true);
+            commandPanel.setVisible(false);
+            commandPanel.setManaged(false);
+            commandStatus.setText("Escolha uma opcao");
+            requestFocus();
+        }
+
+        private boolean handleEndMenuKey(KeyEvent event) {
+            if (event.getCode() == KeyCode.UP) {
+                selectedEndOption = Math.max(0, selectedEndOption - 1);
+                event.consume();
+                return true;
+            }
+
+            if (event.getCode() == KeyCode.DOWN) {
+                selectedEndOption = Math.min(1, selectedEndOption + 1);
+                event.consume();
+                return true;
+            }
+
+            if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
+                executeEndMenuOption(selectedEndOption);
+                event.consume();
+                return true;
+            }
+
+            if (event.getCode() == KeyCode.ESCAPE || event.getCode() == KeyCode.BACK_SPACE) {
+                returnToDifficulty.run();
+                event.consume();
+                return true;
+            }
+
+            event.consume();
+            return true;
+        }
+
+        private void updateEndMenuSelection(double mouseX, double mouseY) {
+            if (!fightOver) {
+                return;
+            }
+
+            int optionIndex = endOptionIndexAt(mouseX, mouseY);
+            if (optionIndex >= 0) {
+                selectedEndOption = optionIndex;
+            }
+        }
+
+        private void executeEndMenuOptionAt(double mouseX, double mouseY) {
+            if (!fightOver) {
+                return;
+            }
+
+            int optionIndex = endOptionIndexAt(mouseX, mouseY);
+            if (optionIndex >= 0) {
+                selectedEndOption = optionIndex;
+                executeEndMenuOption(optionIndex);
+            }
+        }
+
+        private int endOptionIndexAt(double mouseX, double mouseY) {
+            double buttonX = (VIEW_WIDTH - END_MENU_BUTTON_WIDTH) / 2.0;
+            for (int index = 0; index < 2; index++) {
+                double buttonY = endOptionY(index);
+                if (mouseX >= buttonX && mouseX <= buttonX + END_MENU_BUTTON_WIDTH
+                        && mouseY >= buttonY && mouseY <= buttonY + END_MENU_BUTTON_HEIGHT) {
+                    return index;
+                }
+            }
+            return -1;
+        }
+
+        private void executeEndMenuOption(int optionIndex) {
+            if (optionIndex == 0) {
+                resetFight();
+                startCountdown();
+                return;
+            }
+
+            returnToDifficulty.run();
+        }
+
+        private boolean updateStartCountdown(double delta) {
+            if (countdownTimeLeft > 0) {
+                countdownTimeLeft = Math.max(0, countdownTimeLeft - delta);
+                if (countdownTimeLeft == 0) {
+                    goMessageTimeLeft = GO_MESSAGE_SECONDS;
+                    commandStatus.setText("Go");
+                } else {
+                    updateCountdownStatus();
+                }
+                return true;
+            }
+
+            if (goMessageTimeLeft > 0) {
+                goMessageTimeLeft = Math.max(0, goMessageTimeLeft - delta);
+                if (goMessageTimeLeft == 0) {
+                    fightStarted = true;
+                    commandInput.setDisable(false);
+                    commandStatus.setText("Dificuldade: " + difficultyLabel() + " | Digite jab, direto, gancho, uppercut ou defesa");
+                    Platform.runLater(commandInput::requestFocus);
+                }
+                return true;
+            }
+
+            return false;
+        }
+
+        private void updateCountdownStatus() {
+            commandStatus.setText("Prepare-se: " + currentCountdownText());
         }
 
         private void updatePlayer(double delta) {
@@ -2030,7 +2231,8 @@ public class HelloApplication extends Application {
             }
 
             if (distance > 185) {
-                rival.x += rival.speed * delta * (rival.x > player.x ? -RIVAL_SPEED_FACTOR : RIVAL_SPEED_FACTOR);
+                double direction = rival.x > player.x ? -rivalMovementFactor() : rivalMovementFactor();
+                rival.x += rival.speed * delta * direction;
                 rival.start(Action.WALK);
                 return;
             }
@@ -2059,10 +2261,27 @@ public class HelloApplication extends Application {
                 }
 
                 defender.health = Math.max(0, defender.health - damage);
+                addDamagePopup(defender, damage);
                 if (defender.health <= 0) {
                     defender.start(Action.DOWN);
                 }
                 attacker.attackLanded = true;
+            }
+        }
+
+        private void addDamagePopup(Fighter defender, int damage) {
+            double popupX = clamp(defender.x + (random.nextDouble() * 42.0 - 21.0), RING_LEFT + 45, RING_RIGHT - 45);
+            double popupY = GROUND_Y - 210 - random.nextDouble() * 34.0;
+            damagePopups.add(new DamagePopup("-" + damage + "hp", popupX, popupY));
+        }
+
+        private void updateDamagePopups(double delta) {
+            for (int index = damagePopups.size() - 1; index >= 0; index--) {
+                DamagePopup popup = damagePopups.get(index);
+                popup.update(delta);
+                if (popup.isDone()) {
+                    damagePopups.remove(index);
+                }
             }
         }
 
@@ -2104,8 +2323,11 @@ public class HelloApplication extends Application {
             drawHud();
             player.draw(gc, playerSpriteSheet);
             rival.draw(gc, rivalSpriteSheet);
+            drawDamagePopups();
 
-            if (fightOver) {
+            if (isStartMessageVisible()) {
+                drawStartBanner();
+            } else if (fightOver) {
                 drawEndBanner();
             }
         }
@@ -2168,11 +2390,47 @@ public class HelloApplication extends Application {
             gc.fillRoundRect(x, y, width * health / 100.0, 17, 5, 5);
         }
 
+        private void drawDamagePopups() {
+            gc.setTextAlign(TextAlignment.CENTER);
+            gc.setFont(Font.font("Consolas", FontWeight.BOLD, 28));
+            for (DamagePopup popup : damagePopups) {
+                double progress = popup.elapsed / DamagePopup.LIFETIME;
+                double drawY = popup.y - progress * 44.0;
+                double opacity = Math.max(0, 1.0 - progress);
+
+                gc.setFill(Color.rgb(0, 0, 0, opacity * 0.78));
+                gc.fillText(popup.text, popup.x + 2, drawY + 2);
+                gc.setFill(Color.rgb(255, 49, 65, opacity));
+                gc.fillText(popup.text, popup.x, drawY);
+            }
+            gc.setTextAlign(TextAlignment.LEFT);
+        }
+
+        private boolean isStartMessageVisible() {
+            return countdownTimeLeft > 0 || goMessageTimeLeft > 0;
+        }
+
+        private String currentCountdownText() {
+            if (countdownTimeLeft > 0) {
+                return String.valueOf((int) Math.ceil(countdownTimeLeft));
+            }
+            return "Go";
+        }
+
+        private void drawStartBanner() {
+            gc.setFill(Color.rgb(0, 0, 0, 0.50));
+            gc.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+            gc.setTextAlign(TextAlignment.CENTER);
+            gc.setFill(countdownTimeLeft > 0 ? Color.WHITE : MENU_SELECTED_YELLOW);
+            gc.setFont(Font.font("Consolas", FontWeight.BOLD, countdownTimeLeft > 0 ? 96 : 84));
+            gc.fillText(currentCountdownText(), VIEW_WIDTH / 2, VIEW_HEIGHT / 2);
+            gc.setTextAlign(TextAlignment.LEFT);
+        }
+
         private void drawEndBanner() {
             gc.setFill(Color.rgb(0, 0, 0, 0.62));
             gc.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-            gc.setFill(Color.WHITE);
-            gc.setFont(Font.font("Consolas", FontWeight.BOLD, 58));
+            gc.setTextAlign(TextAlignment.CENTER);
 
             String message;
             if (player.health == rival.health) {
@@ -2180,8 +2438,74 @@ public class HelloApplication extends Application {
             } else {
                 message = player.health > rival.health ? "VITORIA" : "NOCAUTE";
             }
-            double textWidth = message.length() * 35;
-            gc.fillText(message, VIEW_WIDTH / 2 - textWidth / 2, VIEW_HEIGHT / 2);
+
+            drawShadowedText(message, VIEW_WIDTH / 2, 220, 58, MENU_SELECTED_YELLOW);
+            drawEndMenuButton(0, endOptionText(0));
+            drawEndMenuButton(1, endOptionText(1));
+            drawEndMenuGlove();
+            gc.setTextAlign(TextAlignment.LEFT);
+        }
+
+        private String endOptionText(int optionIndex) {
+            if (optionIndex == 0) {
+                return player.health > rival.health ? "[REINICIAR LUTA]" : "[REVANCHE]";
+            }
+            return "[MENU DIFICULDADE]";
+        }
+
+        private double endOptionY(int optionIndex) {
+            return END_MENU_START_Y + optionIndex * (END_MENU_BUTTON_HEIGHT + END_MENU_BUTTON_GAP);
+        }
+
+        private void drawEndMenuButton(int optionIndex, String label) {
+            boolean active = optionIndex == selectedEndOption;
+            double buttonX = (VIEW_WIDTH - END_MENU_BUTTON_WIDTH) / 2.0;
+            double buttonY = endOptionY(optionIndex);
+
+            gc.setFill(Color.rgb(25, 26, 28, 0.82));
+            gc.fillRoundRect(buttonX, buttonY, END_MENU_BUTTON_WIDTH, END_MENU_BUTTON_HEIGHT, 14, 14);
+            if (active) {
+                gc.setStroke(MENU_YELLOW);
+                gc.setLineWidth(4);
+                gc.strokeRoundRect(buttonX, buttonY, END_MENU_BUTTON_WIDTH, END_MENU_BUTTON_HEIGHT, 14, 14);
+            }
+
+            drawShadowedText(label, VIEW_WIDTH / 2, buttonY + 39, 24, active ? MENU_SELECTED_YELLOW : Color.WHITE);
+        }
+
+        private void drawShadowedText(String text, double x, double y, double fontSize, Color fill) {
+            gc.setFont(Font.font("Consolas", FontWeight.BOLD, fontSize));
+            gc.setFill(Color.BLACK);
+            gc.fillText(text, x - 2, y - 2);
+            gc.fillText(text, x + 2, y - 2);
+            gc.fillText(text, x - 2, y + 2);
+            gc.fillText(text, x + 2, y + 2);
+            gc.fillText(text, x - 2, y);
+            gc.fillText(text, x + 2, y);
+            gc.fillText(text, x, y - 2);
+            gc.fillText(text, x, y + 2);
+            gc.setFill(fill);
+            gc.fillText(text, x, y);
+        }
+
+        private void drawEndMenuGlove() {
+            double buttonX = (VIEW_WIDTH - END_MENU_BUTTON_WIDTH) / 2.0;
+            double buttonY = endOptionY(selectedEndOption);
+            double gloveWidth = MENU_GLOVE_WIDTH;
+            double gloveHeight = MENU_GLOVE_HEIGHT;
+            double gloveX = buttonX - MENU_GLOVE_FRAME_GAP - gloveWidth;
+            double gloveY = buttonY + (END_MENU_BUTTON_HEIGHT - gloveHeight) / 2.0;
+
+            if (endMenuGloveImage != null && !endMenuGloveImage.isError()) {
+                gc.drawImage(endMenuGloveImage, gloveX, gloveY, gloveWidth, gloveHeight);
+                return;
+            }
+
+            gc.setFill(MENU_SELECTED_YELLOW);
+            gc.fillOval(gloveX + 8, gloveY + 8, gloveWidth - 16, gloveHeight - 16);
+            gc.setStroke(Color.BLACK);
+            gc.setLineWidth(3);
+            gc.strokeOval(gloveX + 8, gloveY + 8, gloveWidth - 16, gloveHeight - 16);
         }
 
         private double clamp(double value, double min, double max) {
@@ -2211,6 +2535,29 @@ public class HelloApplication extends Application {
         }
 
         private record SpriteFrame(int x, int y, int width, int height) {
+        }
+
+        private static final class DamagePopup {
+            private static final double LIFETIME = 0.90;
+
+            private final String text;
+            private final double x;
+            private final double y;
+            private double elapsed;
+
+            private DamagePopup(String text, double x, double y) {
+                this.text = text;
+                this.x = x;
+                this.y = y;
+            }
+
+            private void update(double delta) {
+                elapsed += delta;
+            }
+
+            private boolean isDone() {
+                return elapsed >= LIFETIME;
+            }
         }
 
         private static final class Fighter {
