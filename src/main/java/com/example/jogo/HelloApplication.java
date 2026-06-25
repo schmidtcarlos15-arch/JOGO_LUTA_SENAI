@@ -120,6 +120,7 @@ public class HelloApplication extends Application {
                 Map.entry("LANGUAGE_SPANISH", "ESPA\u00d1OL"),
                 Map.entry("LANGUAGE_ENGLISH", "ENGLISH"),
                 Map.entry("GAME_SCREEN_COMING_SOON", "TELA DO JOGO EM BREVE"),
+                Map.entry("TYPE_MOVE_PLACEHOLDER", "DIGITE O GOLPE"),
                 Map.entry("EASY_DESCRIPTION", "* HP maior\n* Menos dano recebido\n* Menos frases na tela\n* Frases aparecem mais lentamente"),
                 Map.entry("MEDIUM_DESCRIPTION", "* HP equilibrado\n* Dano normal recebido\n* Quantidade moderada de frases\n* Frases aparecem em velocidade normal"),
                 Map.entry("HARD_DESCRIPTION", "* HP reduzido\n* Mais dano recebido\n* Muitas frases na tela\n* Frases aparecem rapidamente")
@@ -147,6 +148,7 @@ public class HelloApplication extends Application {
                 Map.entry("LANGUAGE_SPANISH", "ESPA\u00d1OL"),
                 Map.entry("LANGUAGE_ENGLISH", "ENGLISH"),
                 Map.entry("GAME_SCREEN_COMING_SOON", "PANTALLA DEL JUEGO PR\u00d3XIMAMENTE"),
+                Map.entry("TYPE_MOVE_PLACEHOLDER", "ESCRIBE EL GOLPE"),
                 Map.entry("EASY_DESCRIPTION", "* M\u00e1s HP\n* Menos da\u00f1o recibido\n* Menos frases en pantalla\n* Las frases aparecen m\u00e1s lentamente"),
                 Map.entry("MEDIUM_DESCRIPTION", "* HP equilibrado\n* Da\u00f1o normal recibido\n* Cantidad moderada de frases\n* Las frases aparecen a velocidad normal"),
                 Map.entry("HARD_DESCRIPTION", "* HP reducido\n* M\u00e1s da\u00f1o recibido\n* Muchas frases en pantalla\n* Las frases aparecen r\u00e1pidamente")
@@ -174,6 +176,7 @@ public class HelloApplication extends Application {
                 Map.entry("LANGUAGE_SPANISH", "ESPA\u00d1OL"),
                 Map.entry("LANGUAGE_ENGLISH", "ENGLISH"),
                 Map.entry("GAME_SCREEN_COMING_SOON", "GAME SCREEN COMING SOON"),
+                Map.entry("TYPE_MOVE_PLACEHOLDER", "TYPE THE MOVE"),
                 Map.entry("EASY_DESCRIPTION", "* Higher HP\n* Less damage received\n* Fewer phrases on screen\n* Phrases appear more slowly"),
                 Map.entry("MEDIUM_DESCRIPTION", "* Balanced HP\n* Normal damage received\n* Moderate amount of phrases\n* Phrases appear at normal speed"),
                 Map.entry("HARD_DESCRIPTION", "* Reduced HP\n* More damage received\n* Many phrases on screen\n* Phrases appear quickly")
@@ -1685,7 +1688,7 @@ public class HelloApplication extends Application {
         gamePlaceholderLayer.setVisible(true);
         gamePlaceholderLayer.setManaged(true);
         if (fightGameView != null) {
-            fightGameView.startFight(difficultyIndex);
+            fightGameView.startFight(difficultyIndex, getText("TYPE_MOVE_PLACEHOLDER"));
         }
         root.requestFocus();
     }
@@ -1718,10 +1721,13 @@ public class HelloApplication extends Application {
         private static final double RIVAL_ATTACK_COOLDOWN_EASY = 10.0;
         private static final double RIVAL_ATTACK_COOLDOWN_MEDIUM = 5.0;
         private static final double RIVAL_ATTACK_COOLDOWN_HARD = 3.0;
-        private static final double END_MENU_BUTTON_WIDTH = 430;
-        private static final double END_MENU_BUTTON_HEIGHT = 58;
-        private static final double END_MENU_BUTTON_GAP = 18;
-        private static final double END_MENU_START_Y = 300;
+        private static final int WORD_PROMPT_DAMAGE = 15;
+        private static final double HEALTH_BAR_ANIMATION_SPEED = 90.0;
+        private static final double END_BOX_WIDTH = 650;
+        private static final double END_BOX_HEIGHT = 304;
+        private static final double END_MENU_BUTTON_WIDTH = 540;
+        private static final double END_MENU_BUTTON_HEIGHT = 56;
+        private static final double END_MENU_BUTTON_GAP = 16;
         private static final String PLAYER_SPRITE_FILE = "/tmp/ai-chat-attachment-17076902874275412477.png";
         private static final String RIVAL_SPRITE_FILE = "/tmp/ai-chat-attachment-15535878923466953113.png";
         private static final String ARENA_BACKGROUND_FILE = "src/main/resources/com/example/jogo/assets/arena-background.png";
@@ -1739,14 +1745,20 @@ public class HelloApplication extends Application {
         private final TextField commandInput;
         private final Label commandStatus;
         private final VBox commandPanel;
+        private final FightWordManager wordPromptManager;
+        private final TypingInputBox typingInputBox;
         private final Image playerSpriteSheet;
         private final Image rivalSpriteSheet;
         private final Image arenaBackground;
         private final Image endMenuGloveImage;
+        private final Font endTitleFont;
+        private final Font endOptionFont;
         private AnimationTimer timer;
         private Fighter player;
         private Fighter rival;
         private double roundTime = 99;
+        private double displayedPlayerHealth = 100;
+        private double displayedRivalHealth = 100;
         private boolean fightOver;
         private boolean fightStarted;
         private double countdownTimeLeft;
@@ -1761,10 +1773,13 @@ public class HelloApplication extends Application {
             setPrefSize(WINDOW_WIDTH, WINDOW_HEIGHT);
             setStyle("-fx-background-color: black;");
             setPickOnBounds(true);
+            setFocusTraversable(true);
 
             playerSpriteSheet = loadSpriteSheet(PLAYER_SPRITE_FILE, PLAYER_SPRITE_RESOURCE);
             rivalSpriteSheet = loadSpriteSheet(RIVAL_SPRITE_FILE, RIVAL_SPRITE_RESOURCE);
             arenaBackground = loadSpriteSheet(ARENA_BACKGROUND_FILE, ARENA_BACKGROUND_RESOURCE);
+            endTitleFont = loadPixelFont(42);
+            endOptionFont = loadPixelFont(18);
 
             canvas = new Canvas(VIEW_WIDTH, VIEW_HEIGHT);
             gc = canvas.getGraphicsContext2D();
@@ -1773,8 +1788,12 @@ public class HelloApplication extends Application {
             commandInput = new TextField();
             commandStatus = new Label("Digite o nome do golpe e pressione Enter");
             commandPanel = createCommandPanel();
+            wordPromptManager = new FightWordManager(VIEW_WIDTH, VIEW_HEIGHT);
+            typingInputBox = new TypingInputBox();
+            StackPane.setAlignment(typingInputBox, Pos.BOTTOM_CENTER);
+            StackPane.setMargin(typingInputBox, new Insets(0, 0, 22, 0));
 
-            StackPane gameSurface = new StackPane(canvas, commandPanel);
+            StackPane gameSurface = new StackPane(canvas, wordPromptManager, typingInputBox);
             gameSurface.setMinSize(VIEW_WIDTH, VIEW_HEIGHT);
             gameSurface.setPrefSize(VIEW_WIDTH, VIEW_HEIGHT);
             gameSurface.setMaxSize(VIEW_WIDTH, VIEW_HEIGHT);
@@ -1830,14 +1849,19 @@ public class HelloApplication extends Application {
             return panel;
         }
 
-        private void startFight(int difficultyIndex) {
+        private void startFight(int difficultyIndex, String typingPlaceholder) {
             this.difficultyIndex = Math.max(0, Math.min(2, difficultyIndex));
+            typingInputBox.setPlaceholder(typingPlaceholder);
+            typingInputBox.clear();
+            typingInputBox.setVisible(true);
+            typingInputBox.setManaged(true);
             resetFight();
             startCountdown();
             render();
             ensureTimer();
             lastFrame = 0;
             timer.start();
+            Platform.runLater(typingInputBox::requestFocus);
         }
 
         private void stopFight() {
@@ -1851,9 +1875,11 @@ public class HelloApplication extends Application {
             goMessageTimeLeft = 0;
             fightStarted = false;
             selectedEndOption = 0;
-            commandPanel.setVisible(true);
-            commandPanel.setManaged(true);
-            commandInput.setDisable(false);
+            wordPromptManager.stop();
+            typingInputBox.clear();
+            typingInputBox.setVisible(false);
+            typingInputBox.setManaged(false);
+            setCommandPanelVisible(false);
         }
 
         private void ensureTimer() {
@@ -1881,6 +1907,11 @@ public class HelloApplication extends Application {
         private boolean handleKeyPressed(KeyEvent event) {
             if (fightOver) {
                 return handleEndMenuKey(event);
+            }
+
+            if (typingInputBox.handleKeyPressed(event)) {
+                handleTypedMoveMatch();
+                return true;
             }
 
             if (commandInput.isFocused()) {
@@ -2028,18 +2059,38 @@ public class HelloApplication extends Application {
             return transparent;
         }
 
+        private Font loadPixelFont(double size) {
+            try (InputStream stream = HelloApplication.class.getResourceAsStream(FONT_RESOURCE_PATH)) {
+                if (stream == null) {
+                    return Font.font("Press Start 2P", FontWeight.BOLD, size);
+                }
+
+                Font font = Font.loadFont(stream, size);
+                if (font != null) {
+                    return font;
+                }
+            } catch (IOException exception) {
+                return Font.font("Press Start 2P", FontWeight.BOLD, size);
+            }
+
+            return Font.font("Press Start 2P", FontWeight.BOLD, size);
+        }
+
         private void resetFight() {
             player = new Fighter(PLAYER_START_X, true, PLAYER_ATTACK_SPEED);
             rival = new Fighter(RIVAL_START_X, false, rivalAttackSpeed());
             rival.aiCooldown = rivalAttackCooldownBase();
             roundTime = 99;
+            displayedPlayerHealth = player.health;
+            displayedRivalHealth = rival.health;
             fightOver = false;
             fightStarted = false;
             selectedEndOption = 0;
             damagePopups.clear();
-            commandPanel.setVisible(true);
-            commandPanel.setManaged(true);
-            commandInput.setDisable(false);
+            typingInputBox.clear();
+            typingInputBox.setVisible(true);
+            typingInputBox.setManaged(true);
+            setCommandPanelVisible(false);
             commandStatus.setText("Dificuldade: " + difficultyLabel() + " | Digite jab, direto, gancho, uppercut ou defesa");
         }
 
@@ -2048,8 +2099,38 @@ public class HelloApplication extends Application {
             goMessageTimeLeft = 0;
             fightStarted = false;
             commandInput.clear();
-            commandInput.setDisable(true);
+            setCommandPanelVisible(false);
+            wordPromptManager.stop();
             updateCountdownStatus();
+        }
+
+        private void setCommandPanelVisible(boolean visible) {
+            commandPanel.setVisible(visible);
+            commandPanel.setManaged(visible);
+            commandInput.setDisable(!visible);
+            if (!visible) {
+                commandInput.clear();
+            }
+        }
+
+        private void handleTypedMoveMatch() {
+            if (!fightStarted || !wordPromptManager.matchesCurrentWord(typingInputBox.getTypedText())) {
+                return;
+            }
+
+            applyWordPromptDamageToRival();
+            if (rival.health <= 0) {
+                finishFight();
+                return;
+            }
+
+            typingInputBox.clear();
+            wordPromptManager.advanceToNextWord();
+            Platform.runLater(typingInputBox::requestFocus);
+        }
+
+        private void applyWordPromptDamageToRival() {
+            rival.health = Math.max(0, rival.health - WORD_PROMPT_DAMAGE);
         }
 
         private double rivalAttackSpeed() {
@@ -2103,6 +2184,7 @@ public class HelloApplication extends Application {
                 updateRival(delta);
                 player.update(delta);
                 rival.update(delta);
+                updateDisplayedHealth(delta);
                 updateDamagePopups(delta);
                 resolveAttack(player, rival);
                 resolveAttack(rival, player);
@@ -2113,17 +2195,39 @@ public class HelloApplication extends Application {
             } else {
                 player.update(delta);
                 rival.update(delta);
+                updateDisplayedHealth(delta);
                 updateDamagePopups(delta);
             }
         }
 
+        private void updateDisplayedHealth(double delta) {
+            displayedPlayerHealth = approach(displayedPlayerHealth, player.health, HEALTH_BAR_ANIMATION_SPEED * delta);
+            displayedRivalHealth = approach(displayedRivalHealth, rival.health, HEALTH_BAR_ANIMATION_SPEED * delta);
+        }
+
+        private double approach(double current, double target, double maxChange) {
+            if (Math.abs(target - current) <= maxChange) {
+                return target;
+            }
+
+            return current + Math.signum(target - current) * maxChange;
+        }
+
         private void finishFight() {
+            if (fightOver) {
+                return;
+            }
+
             fightOver = true;
             selectedEndOption = 0;
+            keys.clear();
+            pressed.clear();
             commandInput.clear();
-            commandInput.setDisable(true);
-            commandPanel.setVisible(false);
-            commandPanel.setManaged(false);
+            setCommandPanelVisible(false);
+            wordPromptManager.stop();
+            typingInputBox.clear();
+            typingInputBox.setVisible(false);
+            typingInputBox.setManaged(false);
             commandStatus.setText("Escolha uma opcao");
             requestFocus();
         }
@@ -2181,7 +2285,7 @@ public class HelloApplication extends Application {
         }
 
         private int endOptionIndexAt(double mouseX, double mouseY) {
-            double buttonX = (VIEW_WIDTH - END_MENU_BUTTON_WIDTH) / 2.0;
+            double buttonX = endOptionX();
             for (int index = 0; index < 2; index++) {
                 double buttonY = endOptionY(index);
                 if (mouseX >= buttonX && mouseX <= buttonX + END_MENU_BUTTON_WIDTH
@@ -2218,9 +2322,10 @@ public class HelloApplication extends Application {
                 goMessageTimeLeft = Math.max(0, goMessageTimeLeft - delta);
                 if (goMessageTimeLeft == 0) {
                     fightStarted = true;
-                    commandInput.setDisable(false);
+                    setCommandPanelVisible(false);
+                    wordPromptManager.restart();
                     commandStatus.setText("Dificuldade: " + difficultyLabel() + " | Digite jab, direto, gancho, uppercut ou defesa");
-                    Platform.runLater(commandInput::requestFocus);
+                    Platform.runLater(typingInputBox::requestFocus);
                 }
                 return true;
             }
@@ -2410,8 +2515,8 @@ public class HelloApplication extends Application {
         }
 
         private void drawHud() {
-            drawHealthBar(44, 28, 340, player.health, Color.rgb(223, 47, 58));
-            drawHealthBar(VIEW_WIDTH - 384, 28, 340, rival.health, Color.rgb(55, 136, 228));
+            drawHealthBar(44, 28, 340, displayedPlayerHealth, Color.rgb(223, 47, 58));
+            drawHealthBar(VIEW_WIDTH - 384, 28, 340, displayedRivalHealth, Color.rgb(55, 136, 228));
 
             gc.setFill(Color.WHITE);
             gc.setFont(Font.font("Consolas", FontWeight.BOLD, 30));
@@ -2423,13 +2528,13 @@ public class HelloApplication extends Application {
             gc.fillText("RIVAL", VIEW_WIDTH - 108, 22);
         }
 
-        private void drawHealthBar(double x, double y, double width, int health, Color color) {
+        private void drawHealthBar(double x, double y, double width, double health, Color color) {
             gc.setFill(Color.rgb(7, 8, 10, 0.88));
             gc.fillRoundRect(x - 4, y - 4, width + 8, 25, 7, 7);
             gc.setFill(Color.rgb(63, 65, 72));
             gc.fillRoundRect(x, y, width, 17, 5, 5);
             gc.setFill(color);
-            gc.fillRoundRect(x, y, width * health / 100.0, 17, 5, 5);
+            gc.fillRoundRect(x, y, width * clamp(health, 0, 100) / 100.0, 17, 5, 5);
         }
 
         private void drawDamagePopups() {
@@ -2474,49 +2579,78 @@ public class HelloApplication extends Application {
             gc.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
             gc.setTextAlign(TextAlignment.CENTER);
 
-            String message;
-            if (player.health == rival.health) {
-                message = "EMPATE";
-            } else {
-                message = player.health > rival.health ? "VITORIA" : "NOCAUTE";
-            }
-
-            drawShadowedText(message, VIEW_WIDTH / 2, 220, 58, MENU_SELECTED_YELLOW);
+            double boxX = endBoxX();
+            double boxY = endBoxY();
+            drawEndBox(boxX, boxY);
+            drawShadowedText(endTitleText(), VIEW_WIDTH / 2, boxY + 82, endTitleFont, MENU_SELECTED_YELLOW);
             drawEndMenuButton(0, endOptionText(0));
             drawEndMenuButton(1, endOptionText(1));
-            drawEndMenuGlove();
             gc.setTextAlign(TextAlignment.LEFT);
+        }
+
+        private void drawEndBox(double boxX, double boxY) {
+            for (int index = 5; index >= 1; index--) {
+                gc.setStroke(Color.rgb(255, 216, 74, 0.06 * index));
+                gc.setLineWidth(index * 3);
+                gc.strokeRoundRect(boxX, boxY, END_BOX_WIDTH, END_BOX_HEIGHT, 12, 12);
+            }
+
+            gc.setFill(Color.rgb(8, 24, 58, 0.88));
+            gc.fillRoundRect(boxX, boxY, END_BOX_WIDTH, END_BOX_HEIGHT, 10, 10);
+            gc.setStroke(MENU_SELECTED_YELLOW);
+            gc.setLineWidth(4);
+            gc.strokeRoundRect(boxX, boxY, END_BOX_WIDTH, END_BOX_HEIGHT, 10, 10);
+        }
+
+        private String endTitleText() {
+            if (rival.health <= 0 && player.health > 0) {
+                return "VIT\u00d3RIA";
+            }
+
+            return "DERROTA";
         }
 
         private String endOptionText(int optionIndex) {
             if (optionIndex == 0) {
-                return player.health > rival.health ? "[REINICIAR LUTA]" : "[REVANCHE]";
+                return "TENTAR NOVAMENTE";
             }
-            return "[MENU DIFICULDADE]";
+            return "VOLTAR PARA DIFICULDADES";
+        }
+
+        private double endBoxX() {
+            return (VIEW_WIDTH - END_BOX_WIDTH) / 2.0;
+        }
+
+        private double endBoxY() {
+            return (VIEW_HEIGHT - END_BOX_HEIGHT) / 2.0;
+        }
+
+        private double endOptionX() {
+            return (VIEW_WIDTH - END_MENU_BUTTON_WIDTH) / 2.0;
         }
 
         private double endOptionY(int optionIndex) {
-            return END_MENU_START_Y + optionIndex * (END_MENU_BUTTON_HEIGHT + END_MENU_BUTTON_GAP);
+            return endBoxY() + 142 + optionIndex * (END_MENU_BUTTON_HEIGHT + END_MENU_BUTTON_GAP);
         }
 
         private void drawEndMenuButton(int optionIndex, String label) {
             boolean active = optionIndex == selectedEndOption;
-            double buttonX = (VIEW_WIDTH - END_MENU_BUTTON_WIDTH) / 2.0;
+            double buttonX = endOptionX();
             double buttonY = endOptionY(optionIndex);
 
-            gc.setFill(Color.rgb(25, 26, 28, 0.82));
-            gc.fillRoundRect(buttonX, buttonY, END_MENU_BUTTON_WIDTH, END_MENU_BUTTON_HEIGHT, 14, 14);
+            gc.setFill(active ? Color.rgb(255, 216, 74, 0.16) : Color.rgb(5, 14, 36, 0.72));
+            gc.fillRoundRect(buttonX, buttonY, END_MENU_BUTTON_WIDTH, END_MENU_BUTTON_HEIGHT, 8, 8);
             if (active) {
-                gc.setStroke(MENU_YELLOW);
-                gc.setLineWidth(4);
-                gc.strokeRoundRect(buttonX, buttonY, END_MENU_BUTTON_WIDTH, END_MENU_BUTTON_HEIGHT, 14, 14);
+                gc.setStroke(MENU_SELECTED_YELLOW);
+                gc.setLineWidth(3);
+                gc.strokeRoundRect(buttonX, buttonY, END_MENU_BUTTON_WIDTH, END_MENU_BUTTON_HEIGHT, 8, 8);
             }
 
-            drawShadowedText(label, VIEW_WIDTH / 2, buttonY + 39, 24, active ? MENU_SELECTED_YELLOW : Color.WHITE);
+            drawShadowedText(label, VIEW_WIDTH / 2, buttonY + 36, endOptionFont, active ? MENU_SELECTED_YELLOW : Color.WHITE);
         }
 
-        private void drawShadowedText(String text, double x, double y, double fontSize, Color fill) {
-            gc.setFont(Font.font("Consolas", FontWeight.BOLD, fontSize));
+        private void drawShadowedText(String text, double x, double y, Font font, Color fill) {
+            gc.setFont(font);
             gc.setFill(Color.BLACK);
             gc.fillText(text, x - 2, y - 2);
             gc.fillText(text, x + 2, y - 2);
